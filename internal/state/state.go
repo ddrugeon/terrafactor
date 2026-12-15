@@ -26,26 +26,26 @@ package state
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"log"
 	"strings"
+	"unicode"
 )
 
-// TerraformOutputValue represents a value of terraform output.
-type TerraformOutputValue struct {
-	Sensitive   bool   `json:"sensitive"`
-	Type        string `json:"type"`
-	Value       int    `json:"value"`
-	Description string `json:"description"`
-}
+const (
+	// ManagedMode is the mode of resources managed by terraform, as opposed to data sources
+	ManagedMode = "managed"
 
-// TerraformResourceValue represents a value of terraform resource (or module).
+	supportedStateVersion = 4
+)
+
+// TerraformResourceValue represents one instance of a terraform resource. Attributes are
+// not decoded: they are not needed and may hold secrets.
 type TerraformResourceValue struct {
-	IndexKey            string                 `json:"index_key"`
-	SchemaVersion       int                    `json:"schema_version"`
-	Attributes          map[string]interface{} `json:"attributes"`
-	SensitiveAttributes []interface{}          `json:"sensitive_attributes"`
+	// IndexKey is nil, a json.Number (count) or a string (for_each)
+	IndexKey      any `json:"index_key"`
+	SchemaVersion int `json:"schema_version"`
 }
 
 // TerraformResource represents terraform resource (or module).
@@ -60,44 +60,90 @@ type TerraformResource struct {
 
 // TerraformState represents terraform state.
 type TerraformState struct {
-	Version          int                             `json:"version"`
-	TerraformVersion string                          `json:"terraform_version"`
-	Serial           int                             `json:"serial"`
-	Lineage          string                          `json:"lineage"`
-	Outputs          map[string]TerraformOutputValue `json:"outputs"`
-	Resources        []TerraformResource             `json:"resources"`
+	Version          int                 `json:"version"`
+	TerraformVersion string              `json:"terraform_version"`
+	Serial           int                 `json:"serial"`
+	Lineage          string              `json:"lineage"`
+	Resources        []TerraformResource `json:"resources"`
 }
 
 func (resource TerraformResource) String() string {
-	prefix := ""
-	if strings.TrimSpace(resource.Module) != "" {
-		prefix = fmt.Sprintf("%s.", resource.Module)
+	address := resource.Type + "." + resource.Name
+	if resource.Module != "" {
+		address = resource.Module + "." + address
 	}
 
-	return fmt.Sprintf("%s%s.%s", prefix, resource.Type, resource.Name)
+	return address
 }
 
-// FromReader unmarshall terraform state from a reader.
-func FromReader(reader io.Reader) TerraformState {
+// InstanceAddresses returns the address of each instance, with its index if it has one.
+// Keys are quoted for display, so control characters are escaped.
+func (resource TerraformResource) InstanceAddresses() []string {
+	addresses := make([]string, 0, len(resource.Instances))
+	for _, instance := range resource.Instances {
+		address := resource.String()
+		switch key := instance.IndexKey.(type) {
+		case json.Number:
+			address += fmt.Sprintf("[%s]", key)
+		case string:
+			address += fmt.Sprintf("[%q]", key)
+		}
+		addresses = append(addresses, address)
+	}
+
+	return addresses
+}
+
+// FromReader reads a terraform state (format version 4) from a reader.
+func FromReader(reader io.Reader) (TerraformState, error) {
 	terraformState := TerraformState{}
 	decoder := json.NewDecoder(reader)
+	decoder.UseNumber()
 
-	for {
-		err := decoder.Decode(&terraformState)
-		if err == io.EOF {
-			break
-		}
+	if err := decoder.Decode(&terraformState); err != nil {
+		return TerraformState{}, fmt.Errorf("invalid terraform state: %w", err)
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return TerraformState{}, errors.New("invalid terraform state: unexpected data after the JSON document")
+	}
+	if err := terraformState.validate(); err != nil {
+		return TerraformState{}, fmt.Errorf("invalid terraform state: %w", err)
+	}
+
+	return terraformState, nil
+}
+
+// validate makes sure that everything the commands print is well-formed, as a state
+// file can come from an untrusted source.
+func (s TerraformState) validate() error {
+	if s.Version != supportedStateVersion {
+		return fmt.Errorf("unsupported format version %d, only version %d is supported", s.Version, supportedStateVersion)
+	}
+	if strings.ContainsFunc(s.TerraformVersion, unicode.IsControl) {
+		return fmt.Errorf("invalid terraform version %q", s.TerraformVersion)
+	}
+
+	for _, resource := range s.Resources {
+		address, err := ParseAddress(resource.String())
 		if err != nil {
-			log.Println("Error decoding json data:", err)
-			break
+			return err
+		}
+		if address.Index != "" {
+			return fmt.Errorf("unexpected index in resource name %q", resource.Name)
+		}
+		for _, instance := range resource.Instances {
+			switch instance.IndexKey.(type) {
+			case nil, string, json.Number:
+			default:
+				return fmt.Errorf("unsupported index key in %s", resource)
+			}
 		}
 	}
 
-	return terraformState
+	return nil
 }
 
-// ListResources returns a map with two entries: Llist of resources. Resources and Modules can be
-// filtered with ResourceFilter
+// ListResources returns the resources matching the filter.
 func (s TerraformState) ListResources(filter ResourceFilter) []TerraformResource {
 	output := []TerraformResource{}
 	for _, resource := range s.Resources {
@@ -108,19 +154,36 @@ func (s TerraformState) ListResources(filter ResourceFilter) []TerraformResource
 	return output
 }
 
-// GenerateMovedStatement generates terraform moved statement for a resource to a newLocation
-func GenerateMovedStatement(resource TerraformResource, newLocation string) string {
-	if len(resource.Instances) == 0 {
-		return ""
+// FindManagedResource returns the managed resource at this exact address. An address
+// without module only designates a resource of the root module.
+func (s TerraformState) FindManagedResource(location string) (TerraformResource, error) {
+	address, err := ParseAddress(location)
+	if err != nil {
+		return TerraformResource{}, err
 	}
-	output := ""
-	for _, instance := range resource.Instances {
-		if strings.TrimSpace(instance.IndexKey) == "" {
-			output += fmt.Sprintf("moved {\n  from = %s\n  to   = %s\n}\n\n", resource, newLocation)
-		} else {
-			output += fmt.Sprintf("moved {\n  from = %s[\"%s\"]\n  to   = %s[\"%s\"]\n}\n\n", resource, instance.IndexKey, newLocation, instance.IndexKey)
+	if address.Index != "" {
+		return TerraformResource{}, fmt.Errorf("%s designates a single instance: only whole resources can be moved", location)
+	}
+
+	for _, resource := range s.Resources {
+		if resource.Mode == ManagedMode && resource.String() == location {
+			return resource, nil
 		}
 	}
 
-	return output
+	return TerraformResource{}, fmt.Errorf("no managed resource found at %s", location)
+}
+
+// GenerateMovedStatement generates terraform moved statement for a resource to a newLocation.
+// The statement has no index on its source: terraform then moves every instance and keeps its key.
+func GenerateMovedStatement(resource TerraformResource, newLocation string) (string, error) {
+	address, err := ParseAddress(newLocation)
+	if err != nil {
+		return "", err
+	}
+	if address.Index != "" && (len(resource.Instances) != 1 || resource.Instances[0].IndexKey != nil) {
+		return "", fmt.Errorf("%s uses count or for_each, so it cannot be moved to the single instance %s", resource, newLocation)
+	}
+
+	return fmt.Sprintf("moved {\n  from = %s\n  to   = %s\n}\n", resource, newLocation), nil
 }

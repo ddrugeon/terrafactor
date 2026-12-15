@@ -26,11 +26,8 @@ package state
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 )
-
-const filterErrorMsg = "Filter must conform pattern: type.name or module.module_name.type.name"
 
 // ResourceFilter is a struct giving criteria to filter resources
 type ResourceFilter struct {
@@ -41,72 +38,34 @@ type ResourceFilter struct {
 	Module   string
 }
 
-func (f ResourceFilter) matchType(value string) bool {
-	return (strings.TrimSpace(f.Type) == "") || (value == f.Type)
-}
-
-func (f ResourceFilter) matchMode(value string) bool {
-	return (strings.TrimSpace(f.Mode) == "") || (value == f.Mode)
-}
-
-func (f ResourceFilter) matchModule(value string) bool {
-	return (strings.TrimSpace(f.Module) == "") || (value == f.Module)
-}
-
-func (f ResourceFilter) matchName(value string) bool {
-	return (strings.TrimSpace(f.Name) == "") || (value == f.Name)
-}
-
-func (f ResourceFilter) matchProvider(value string) bool {
-	return (strings.TrimSpace(f.Provider) == "") || (value == f.Provider)
-}
-
-// Matches return true if all ResourceFilter properties matches specified resource
+// Matches return true if all ResourceFilter properties matches specified resource.
+// An empty property matches everything.
 func (f ResourceFilter) Matches(resource TerraformResource) bool {
-	if f.isEmptyFilter() {
-		return true
-	}
-
-	return f.matchType(resource.Type) &&
-		f.matchMode(resource.Mode) &&
-		f.matchModule(resource.Module) &&
-		f.matchProvider(resource.Provider) &&
-		f.matchName(resource.Name)
+	return matches(f.Type, resource.Type) &&
+		matches(f.Mode, resource.Mode) &&
+		matches(f.Module, resource.Module) &&
+		matches(f.Provider, resource.Provider) &&
+		matches(f.Name, resource.Name)
 }
 
-func (f ResourceFilter) isEmptyFilter() bool {
-	return f.Mode == "" && f.Type == "" && f.Provider == "" && f.Module == "" && f.Name == ""
+func matches(criterion, value string) bool {
+	return criterion == "" || criterion == value
 }
 
-// CreateResourceFilterFromString create a ResourceFilter from a string
+// CreateResourceFilterFromString create a ResourceFilter from a string. A blank string gives
+// a filter matching every resource.
 func CreateResourceFilterFromString(filter string) (*ResourceFilter, error) {
-	output := ResourceFilter{}
-	if strings.TrimSpace(filter) != "" {
-		fields := strings.Split(filter, ".")
-
-		if strings.HasPrefix(filter, "module.") {
-			if len(fields) != 4 {
-				return nil, errors.New(filterErrorMsg)
-			}
-			output.Module = fmt.Sprintf("%s.%s", fields[0], fields[1])
-			fields = fields[2:]
-		} else if len(fields) != 2 {
-			return nil, errors.New(filterErrorMsg)
-		}
-
-		for index, field := range fields {
-			if strings.TrimSpace(field) == "" {
-				return nil, errors.New(filterErrorMsg)
-			}
-			switch index {
-			case 0:
-				output.Type = field
-			case 1:
-				output.Name = field
-			}
-		}
-
+	if strings.TrimSpace(filter) == "" {
+		return &ResourceFilter{}, nil
 	}
 
-	return &output, nil
+	address, err := ParseAddress(filter)
+	if err != nil {
+		return nil, err
+	}
+	if address.Index != "" {
+		return nil, errors.New("filter cannot have an instance index")
+	}
+
+	return &ResourceFilter{Module: address.Module, Type: address.Type, Name: address.Name}, nil
 }

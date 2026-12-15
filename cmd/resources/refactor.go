@@ -25,70 +25,46 @@ SOFTWARE.
 package resources
 
 import (
-	"errors"
 	"fmt"
-	"os"
 
-	"github.com/ddrugeon/terrafactor/cmd/options"
 	"github.com/ddrugeon/terrafactor/internal/state"
 	"github.com/spf13/cobra"
 )
 
-var (
-	oldLocation string
-	newLocation string
-)
-
 // NewRefactorCommand is the command to generate terraform moved directives
 func NewRefactorCommand() *cobra.Command {
+	var statePath string
+
 	command := &cobra.Command{
 		Use:   "refactor [flags] old_location new_location",
 		Short: "Generate terraform moved directives",
-		Run:   refactor,
 		Args:  cobra.ExactArgs(2),
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) != 2 {
-				return errors.New("Required arguments old_location or new_location are missing")
-			}
-
-			oldLocation = args[0]
-			newLocation = args[1]
-			return nil
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cmd.SilenceUsage = true
+			return refactor(cmd, statePath, args[0], args[1])
 		},
 	}
-
-	command.PersistentFlags().StringVarP(&options.TerraformStateFilePath, options.ArgTFStateFile, options.Args[options.ArgTFStateFile].Short, options.Args[options.ArgTFStateFile].DefaultValue, options.Args[options.ArgTFStateFile].Description)
-	err := command.MarkPersistentFlagRequired(options.ArgTFStateFile)
-	if err != nil {
-		return nil
-	}
+	addStateFlag(command, &statePath)
 
 	return command
 }
 
-func refactor(cmd *cobra.Command, args []string) {
-	filter, err := state.CreateResourceFilterFromString(oldLocation)
+func refactor(cmd *cobra.Command, statePath, oldLocation, newLocation string) error {
+	terraformState, err := readState(statePath)
 	if err != nil {
-		fmt.Println(err)
-		os.Exit(1)
+		return err
 	}
 
-	if _, err := os.Stat(options.TerraformStateFilePath); errors.Is(err, os.ErrNotExist) {
-		fmt.Printf("%s not found\n", options.TerraformStateFilePath)
-		os.Exit(1)
-	}
-
-	file, err := os.Open(options.TerraformStateFilePath)
+	resource, err := terraformState.FindManagedResource(oldLocation)
 	if err != nil {
-		fmt.Printf("Error opening terraform state file %s - %s\n", options.TerraformStateFilePath, err)
-		os.Exit(1)
+		return fmt.Errorf("invalid old_location: %w", err)
 	}
-	defer file.Close()
 
-	terraformState := state.FromReader(file)
-	terraformResources := terraformState.ListResources(*filter)
-
-	for _, resource := range terraformResources {
-		fmt.Println(state.GenerateMovedStatement(resource, newLocation))
+	statement, err := state.GenerateMovedStatement(resource, newLocation)
+	if err != nil {
+		return fmt.Errorf("invalid new_location: %w", err)
 	}
+
+	_, err = fmt.Fprint(cmd.OutOrStdout(), statement)
+	return err
 }

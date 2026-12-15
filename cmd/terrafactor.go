@@ -25,20 +25,11 @@ SOFTWARE.
 package cmd
 
 import (
-	"fmt"
 	"os"
-	"strings"
 
 	"github.com/ddrugeon/terrafactor/cmd/options"
-
 	"github.com/ddrugeon/terrafactor/cmd/resources"
-	"github.com/spf13/viper"
-
 	"github.com/spf13/cobra"
-)
-
-const (
-	envPrefix = "TFCT"
 )
 
 // NewRootCommand builds the main cli application and
@@ -60,22 +51,8 @@ func NewRootCommand() *cobra.Command {
 
 // Execute is the main entry point of this command
 func Execute() {
-	initConfig()
-
-	cmd := NewRootCommand()
-
-	if err := cmd.Execute(); err != nil {
-		fmt.Println(err)
+	// Cobra already prints the error on stderr
+	if err := NewRootCommand().Execute(); err != nil {
 		os.Exit(1)
 	}
-}
-
-func initConfig() {
-	viper.SetEnvPrefix(envPrefix)
-	viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
-	viper.AutomaticEnv()
-}
-
-func init() {
-	cobra.OnInitialize(initConfig)
 }
