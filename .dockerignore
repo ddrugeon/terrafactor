@@ -10,6 +10,9 @@ LICENSE
 **/*_test.go
 *.md
 *.out
+**/*.tfstate
+**/*.tfstate.*
+tfstate.json
 
 # Folders
 .git/

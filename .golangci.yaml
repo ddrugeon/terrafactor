@@ -1,26 +1,29 @@
-run:
-  go: 1.19
+version: "2"
 
 linters:
   enable:
+    - forbidigo
+    - misspell
+    - modernize
+    - revive
+    - tagliatelle
+    - testifylint
     - thelper
-    - gofumpt
     - tparallel
     - unconvert
     - unparam
     - wastedassign
-    - revive
-    - forbidigo
-    - tagliatelle
-    - misspell
+  settings:
+    forbidigo:
+      forbid:
+        - pattern: 'ioutil\.*'
+    tagliatelle:
+      case:
+        use-field-name: false
+        rules:
+          yaml: snake
+          json: snake
 
-linters-settings:
-  forbidigo:
-    forbid:
-      - 'ioutil\.*'
-  tagliatelle:
-    case:
-      use-field-name: false
-      rules:
-        yaml: snake
-        json: snake
+formatters:
+  enable:
+    - gofumpt

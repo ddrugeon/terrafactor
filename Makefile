@@ -13,7 +13,7 @@ go-build:
 
 .PHONY: clean
 clean:
-	@test ! -e ${OUTPUT}/${BIN_NAME} || rm ${OUTPUT}/${BIN_NAME}
+	rm -f ${OUTPUT}/$(APP_NAME)
 
 .PHONY: install
 install:
@@ -22,4 +22,4 @@ install:
 
 
 main: main.go
-	goreleaser build --snapshot --rm-dist
+	goreleaser build --snapshot --clean
