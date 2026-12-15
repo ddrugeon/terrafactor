@@ -5,6 +5,7 @@ import (
 
 	"github.com/ddrugeon/terrafactor/internal/state"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestThatFilterMatchReturnsTrueWhenResourceMatches(t *testing.T) {
@@ -13,7 +14,7 @@ func TestThatFilterMatchReturnsTrueWhenResourceMatches(t *testing.T) {
 		Module:   "module.test",
 		Mode:     "managed",
 		Name:     "dummy_trigger",
-		Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+		Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 	}
 
 	t.Run("Return True if Type matches", func(t *testing.T) {
@@ -46,7 +47,7 @@ func TestThatFilterMatchReturnsTrueWhenResourceMatches(t *testing.T) {
 
 	t.Run("Return True if Provider matches", func(t *testing.T) {
 		filter := state.ResourceFilter{
-			Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+			Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 		}
 		assert.True(t, filter.Matches(resource))
 	})
@@ -57,7 +58,7 @@ func TestThatFilterMatchReturnsTrueWhenResourceMatches(t *testing.T) {
 			Module:   "module.test",
 			Mode:     "managed",
 			Name:     "dummy_trigger",
-			Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+			Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 		}
 		assert.True(t, filter.Matches(resource))
 	})
@@ -74,7 +75,7 @@ func TestThatFilterMatchReturnsFalseWhenResourceNotMatches(t *testing.T) {
 		Module:   "",
 		Mode:     "data",
 		Name:     "dummy_trigger",
-		Provider: "provider[\"registry.terraform.io/hashicorp/aws\"]",
+		Provider: `provider["registry.terraform.io/hashicorp/aws"]`,
 	}
 
 	t.Run("Filter only on resource type", func(t *testing.T) {
@@ -104,7 +105,7 @@ func TestThatFilterMatchReturnsFalseWhenResourceNotMatches(t *testing.T) {
 			Module:   "",
 			Mode:     "data",
 			Name:     "toto",
-			Provider: "provider[\"registry.terraform.io/hashicorp/aws\"]",
+			Provider: `provider["registry.terraform.io/hashicorp/aws"]`,
 		}
 		assert.False(t, filter.Matches(resource))
 	})
@@ -114,87 +115,49 @@ func TestThatFilterMatchReturnsFalseWhenResourceNotMatches(t *testing.T) {
 			Module:   "",
 			Mode:     "data",
 			Name:     "dummy_trigger",
-			Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+			Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 		}
 		assert.False(t, filter.Matches(resource))
 	})
 }
 
 func TestCreateResourceFilterFromString(t *testing.T) {
-	t.Run("Empty string should create an empty ResourceFilter", func(t *testing.T) {
-		input := ""
-		output, err := state.CreateResourceFilterFromString(input)
-		assert.Nil(t, err, "An error occurred when reading filter from string")
-		assert.Empty(t, output)
-	})
-
-	t.Run("If filter string pattern is not type.name, should returns an error", func(t *testing.T) {
-		input := "type"
-		output, err := state.CreateResourceFilterFromString(input)
-		assert.NotNil(t, err, "Error should be not nil")
-		assert.Nil(t, output, "Resource filter should be nil if pattern is not type.name.")
-
-		input = "."
-		output, err = state.CreateResourceFilterFromString(input)
-		assert.NotNil(t, err, "Error should be not nil")
-		assert.Nil(t, output, "Resource filter should be nil if pattern is not type.name.")
-
-		input = "type."
-		output, err = state.CreateResourceFilterFromString(input)
-		assert.NotNil(t, err, "Error should be not nil")
-		assert.Nil(t, output, "Resource filter should be nil if pattern is not type.name.")
-
-		input = ".name"
-		output, err = state.CreateResourceFilterFromString(input)
-		assert.NotNil(t, err, "Error should be not nil")
-		assert.Nil(t, output, "Resource filter should be nil if pattern is not type.name.")
-
-		input = "type.name."
-		output, err = state.CreateResourceFilterFromString(input)
-		assert.NotNil(t, err, "Error should be not nil")
-		assert.Nil(t, output, "Resource filter should be nil if pattern is not type.name.")
-	})
-
-	t.Run("If filter string pattern is not module.module_name.type.name, should returns an error", func(t *testing.T) {
-		input := "module.name."
-		output, err := state.CreateResourceFilterFromString(input)
-		assert.NotNil(t, err, "Error should be not nil")
-		assert.Nil(t, output, "Resource filter should be nil if pattern is not module.module_name.type.name.")
-
-		input = "module.name.type"
-		output, err = state.CreateResourceFilterFromString(input)
-		assert.NotNil(t, err, "Error should be not nil")
-		assert.Nil(t, output, "Resource filter should be nil if pattern is not module.module_name.type.name.")
-
-		input = "module.name.type."
-		output, err = state.CreateResourceFilterFromString(input)
-		assert.NotNil(t, err, "Error should be not nil")
-		assert.Nil(t, output, "Resource filter should be nil if pattern is not module.module_name.type.name.")
-
-		input = "module.name.type.."
-		output, err = state.CreateResourceFilterFromString(input)
-		assert.NotNil(t, err, "Error should be not nil")
-		assert.Nil(t, output, "Resource filter should be nil if pattern is not module.module_name.type.name.")
-	})
-
-	t.Run("If filter string pattern is correct, should returns a valid ResourceFilter", func(t *testing.T) {
-		input := "type.name"
-		expected := state.ResourceFilter{
-			Type: "type",
-			Name: "name",
-		}
-		output, err := state.CreateResourceFilterFromString(input)
-		assert.Nil(t, err, "Error should be nil")
-		assert.Equal(t, *output, expected, "Resource filter should be not nil if pattern is type.name or module.module_name.type.name")
-
-		input = "module.module_name.type.name"
-		expected = state.ResourceFilter{
+	valid := map[string]state.ResourceFilter{
+		"":          {},
+		"  ":        {},
+		"type.name": {Type: "type", Name: "name"},
+		"module.module_name.type.name": {
 			Module: "module.module_name",
 			Type:   "type",
 			Name:   "name",
-		}
-		output, err = state.CreateResourceFilterFromString(input)
-		assert.Nil(t, err, "Error should be nil")
-		assert.Equal(t, expected, *output, "Resource filter should be not nil if pattern is type.name or module.module_name.type.name")
-	})
+		},
+	}
+	for input, expected := range valid {
+		t.Run("valid "+input, func(t *testing.T) {
+			output, err := state.CreateResourceFilterFromString(input)
+			require.NoError(t, err)
+			require.NotNil(t, output)
+			assert.Equal(t, expected, *output)
+		})
+	}
+
+	invalid := []string{
+		"type",
+		".",
+		"type.",
+		".name",
+		"type.name.",
+		"type.name[0]",
+		"module.name.",
+		"module.name.type",
+		"module.name.type.",
+		"module.name.type..",
+	}
+	for _, input := range invalid {
+		t.Run("invalid "+input, func(t *testing.T) {
+			output, err := state.CreateResourceFilterFromString(input)
+			require.Error(t, err)
+			assert.Nil(t, output)
+		})
+	}
 }

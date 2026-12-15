@@ -28,14 +28,10 @@ import (
 
 	"github.com/ddrugeon/terrafactor/cmd"
 	"github.com/ddrugeon/terrafactor/cmd/options"
-	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestNewRootCommand(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
 	cmd := cmd.NewRootCommand()
 	assert.Equal(t, options.ApplicationName, cmd.Use)
 	assert.Equal(t, options.ApplicationShort, cmd.Short)

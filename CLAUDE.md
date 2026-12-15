@@ -16,30 +16,26 @@ go run . resources list -t path/to/state.json [-f type.name]
 go run . resources refactor -t path/to/state.json old_location new_location
 ```
 
-`golangci-lint run` fails with golangci-lint v2: `.golangci.yaml` is still in v1 format (no `version` key). Formatting follows gofumpt; `golangci-lint fmt --no-config -E gofumpt <file>` works without the config.
+`golangci-lint run` (v2) checks lint and formatting; `golangci-lint fmt` applies gofumpt. CI runs both, plus a GoReleaser snapshot.
 
 ## Architecture
 
-Both subcommands follow the same pipeline: the command in `cmd/resources` opens the state file, `state.FromReader` decodes it, `CreateResourceFilterFromString` parses the location argument, and `ListResources` applies the filter. `list` renders the result as a pterm tree; `refactor` prints `state.GenerateMovedStatement` for each match.
+Both subcommands open the state file with `readState` (`cmd/resources/resources.go`), which calls `state.FromReader`. `list` applies a `ResourceFilter` through `ListResources` and renders a pterm tree. `refactor` looks up one resource with `FindManagedResource` and prints `GenerateMovedStatement`.
 
-- `internal/state` holds all the logic and does no terminal output beyond logging decode errors. `cmd/resources` handles flags, file access, rendering and `os.Exit`.
-- Flag names, shorthands and help text live in the `options.Args` map (`cmd/options/args.go`). Parsed flag values are package-level globals in `options`, shared by the subcommands.
-- The viper setup (`TFCT_` env prefix) isn't bound to any flag, so `TFCT_*` variables currently have no effect.
+- `internal/state` holds all the logic and prints nothing. `cmd/resources` handles flags, file access and rendering.
+- Commands use `RunE` and return errors; only `cmd.Execute` calls `os.Exit`. Cobra prints the error on stderr. Write output to `cmd.OutOrStdout()`, as users redirect it to `.tf` files.
+- Flag names, shorthands and help text live in the `options.Args` map (`cmd/options/args.go`). Flag values are local to each command constructor.
+- The state file is untrusted input. `FromReader` rejects anything that isn't format version 4 or has a malformed address, so addresses can be printed without escaping. Index keys are not validated: print them with `%q`, as `InstanceAddresses` does.
+- Attributes and outputs are deliberately not decoded: they aren't needed and may hold secrets.
 
-### Filter semantics
+### Address semantics
 
-- Accepted forms are exactly `type.name` and `module.<name>.type.name`. Nested modules and indexed addresses (`module.a["x"]`) are not supported.
-- An empty filter field matches everything, so `type.name` also matches that resource inside any module.
-- `list` shows only `managed` resources; `refactor` doesn't check the mode, so it also matches data sources.
+`ParseAddress` (`internal/state/address.go`) is the only address parser.
 
-### Known defects
-
-Remove each entry when it is fixed.
-
-- `index_key` is decoded as a string, so `count` resources (integer keys) lose their index and produce duplicate, unindexed `moved` blocks.
-- `TerraformOutputValue.Value` is an `int`, so states with any other output type cause a decode error.
-- `FromReader` only logs decode errors and returns whatever was decoded, so commands still exit 0.
-- `version.Version` is a `const`, so GoReleaser's `-ldflags -X` can't set it and releases report `0.1.0`.
+- Accepted: `type.name`, with any module path before it, including nested and indexed modules (`module.a["x"].module.b.type.name`).
+- `list -f type.name` matches that resource inside any module; an empty filter matches everything.
+- `refactor type.name` matches only the root module, and only managed resources. No match is an error.
+- `refactor` emits one block without index, which moves every `count` or `for_each` instance. An indexed `new_location` is accepted only for a resource with a single unindexed instance.
 
 ## Conventions
 

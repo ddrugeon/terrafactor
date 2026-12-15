@@ -24,35 +24,97 @@ SOFTWARE.
 package state_test
 
 import (
+	"bytes"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/ddrugeon/terrafactor/internal/state"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFromReader(t *testing.T) {
-	t.Run("Empty state file", func(t *testing.T) {
-		got := state.FromReader(strings.NewReader("{}"))
-		wanted := state.TerraformState{}
-		assert.Equal(t, got, wanted, "Terraform state read is not valid")
-	})
-
 	t.Run("Neither resource nor outputs in state file", func(t *testing.T) {
-		got := state.FromReader(strings.NewReader("{\"terraform_version\": \"1.1.9\", \"version\": 4, \"lineage\": \"1681d92d-0964-f5eb-73d4-6e2dfa00baca\"}"))
+		got, err := state.FromReader(strings.NewReader(`{"terraform_version": "1.1.9", "version": 4, "lineage": "1681d92d-0964-f5eb-73d4-6e2dfa00baca"}`))
+		require.NoError(t, err)
 		wanted := state.TerraformState{Version: 4, TerraformVersion: "1.1.9", Lineage: "1681d92d-0964-f5eb-73d4-6e2dfa00baca"}
-		assert.Equal(t, got, wanted, "Terraform state read is not valid")
+		assert.Equal(t, wanted, got)
 	})
 
 	t.Run("No resource in state file", func(t *testing.T) {
-		got := state.FromReader(strings.NewReader("{\n  \"version\": 4,\n  \"terraform_version\": \"1.1.9\",\n  \"serial\": 454,\n  \"lineage\": \"16\",\n  \"outputs\": {\n    \"datadog_synthetics_test_count\": {\n      \"value\": 387,\n      \"type\": \"number\"\n    }\n  },\n  \"resources\": []\n}\n"))
-		wanted := state.TerraformState{Version: 4, Serial: 454, TerraformVersion: "1.1.9", Lineage: "16", Resources: []state.TerraformResource{}, Outputs: map[string]state.TerraformOutputValue{"datadog_synthetics_test_count": {Value: 387, Type: "number", Description: "", Sensitive: false}}}
-		assert.EqualValues(t, got, wanted, "Terraform state read is not valid")
+		got, err := state.FromReader(strings.NewReader(`{
+  "version": 4,
+  "terraform_version": "1.1.9",
+  "serial": 454,
+  "lineage": "16",
+  "outputs": {
+    "datadog_synthetics_test_count": {
+      "value": 387,
+      "type": "number"
+    }
+  },
+  "resources": []
+}
+`))
+		require.NoError(t, err)
+		wanted := state.TerraformState{Version: 4, Serial: 454, TerraformVersion: "1.1.9", Lineage: "16", Resources: []state.TerraformResource{}}
+		assert.Equal(t, wanted, got)
 	})
 
 	t.Run("resource and outputs in state file", func(t *testing.T) {
-		got := state.FromReader(strings.NewReader("{\n  \"version\": 4,\n  \"terraform_version\": \"1.1.9\",\n  \"serial\": 454,\n  \"lineage\": \"16\",\n  \"outputs\": {\n    \"datadog_synthetics_test_count\": {\n      \"value\": 387,\n      \"type\": \"number\"\n    }\n  },\n  \"resources\": [\n    {\n      \"mode\": \"data\",\n      \"type\": \"aws_caller_identity\",\n      \"name\": \"current\",\n      \"provider\": \"provider[\\\"registry.terraform.io/hashicorp/aws\\\"]\",\n      \"instances\": [\n        {\n          \"schema_version\": 0,\n          \"attributes\": {\n            \"account_id\": \"123456789\",\n            \"arn\": \"arn:aws:sts::123456789:assumed-role/test/instance\",\n            \"id\": \"123456789\",\n            \"user_id\": \"ABC:instance\"\n          },\n          \"sensitive_attributes\": []\n        }\n      ]\n    },\n    {\n      \"module\": \"module.test\",\n      \"mode\": \"managed\",\n      \"type\": \"null_resource\",\n      \"name\": \"dummy_trigger\",\n      \"provider\": \"provider[\\\"registry.terraform.io/hashicorp/null\\\"]\",\n      \"instances\": [\n        {\n          \"schema_version\": 0,\n          \"attributes\": {\n            \"id\": \"123\"\n          },\n          \"sensitive_attributes\": [],\n          \"private\": \"AAA==\"\n        }\n      ]\n    }\n  ]\n}\n"))
+		got, err := state.FromReader(strings.NewReader(`{
+  "version": 4,
+  "terraform_version": "1.1.9",
+  "serial": 454,
+  "lineage": "16",
+  "outputs": {
+    "datadog_synthetics_test_count": {
+      "value": 387,
+      "type": "number"
+    }
+  },
+  "resources": [
+    {
+      "mode": "data",
+      "type": "aws_caller_identity",
+      "name": "current",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "account_id": "123456789",
+            "arn": "arn:aws:sts::123456789:assumed-role/test/instance",
+            "id": "123456789",
+            "user_id": "ABC:instance"
+          },
+          "sensitive_attributes": []
+        }
+      ]
+    },
+    {
+      "module": "module.test",
+      "mode": "managed",
+      "type": "null_resource",
+      "name": "dummy_trigger",
+      "provider": "provider[\"registry.terraform.io/hashicorp/null\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "id": "123"
+          },
+          "sensitive_attributes": [],
+          "private": "AAA=="
+        }
+      ]
+    }
+  ]
+}
+`))
+		require.NoError(t, err)
 		wanted := state.TerraformState{
 			Version:          4,
 			Serial:           454,
@@ -63,17 +125,10 @@ func TestFromReader(t *testing.T) {
 					Mode:     "data",
 					Type:     "aws_caller_identity",
 					Name:     "current",
-					Provider: "provider[\"registry.terraform.io/hashicorp/aws\"]",
+					Provider: `provider["registry.terraform.io/hashicorp/aws"]`,
 					Instances: []state.TerraformResourceValue{
 						{
 							SchemaVersion: 0,
-							Attributes: map[string]interface{}{
-								"account_id": "123456789",
-								"arn":        "arn:aws:sts::123456789:assumed-role/test/instance",
-								"id":         "123456789",
-								"user_id":    "ABC:instance",
-							},
-							SensitiveAttributes: []interface{}{},
 						},
 					},
 				},
@@ -82,28 +137,16 @@ func TestFromReader(t *testing.T) {
 					Mode:     "managed",
 					Type:     "null_resource",
 					Name:     "dummy_trigger",
-					Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+					Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 					Instances: []state.TerraformResourceValue{
 						{
 							SchemaVersion: 0,
-							Attributes: map[string]interface{}{
-								"id": "123",
-							},
-							SensitiveAttributes: []interface{}{},
 						},
 					},
 				},
 			},
-			Outputs: map[string]state.TerraformOutputValue{
-				"datadog_synthetics_test_count": {
-					Value:       387,
-					Type:        "number",
-					Description: "",
-					Sensitive:   false,
-				},
-			},
 		}
-		assert.EqualValues(t, got, wanted, "Terraform state read is not valid")
+		assert.Equal(t, wanted, got)
 	})
 }
 
@@ -131,7 +174,7 @@ func TestTerraformState_ListResources(t *testing.T) {
 			Module:   "module.test",
 			Mode:     "managed",
 			Name:     "dummy_trigger",
-			Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+			Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 		}
 
 		expected := []state.TerraformResource{}
@@ -149,27 +192,12 @@ func TestTerraformState_ListResources(t *testing.T) {
 					Mode:     "data",
 					Type:     "aws_caller_identity",
 					Name:     "current",
-					Provider: "provider[\"registry.terraform.io/hashicorp/aws\"]",
+					Provider: `provider["registry.terraform.io/hashicorp/aws"]`,
 					Instances: []state.TerraformResourceValue{
 						{
 							SchemaVersion: 0,
-							Attributes: map[string]interface{}{
-								"account_id": "123456789",
-								"arn":        "arn:aws:sts::123456789:assumed-role/test/instance",
-								"id":         "123456789",
-								"user_id":    "ABC:instance",
-							},
-							SensitiveAttributes: []interface{}{},
 						},
 					},
-				},
-			},
-			Outputs: map[string]state.TerraformOutputValue{
-				"datadog_synthetics_test_count": {
-					Value:       387,
-					Type:        "number",
-					Description: "",
-					Sensitive:   false,
 				},
 			},
 		}
@@ -178,7 +206,7 @@ func TestTerraformState_ListResources(t *testing.T) {
 			Module:   "module.test",
 			Mode:     "managed",
 			Name:     "dummy_trigger",
-			Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+			Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 		}
 
 		expected := []state.TerraformResource{}
@@ -196,17 +224,10 @@ func TestTerraformState_ListResources(t *testing.T) {
 					Mode:     "data",
 					Type:     "aws_caller_identity",
 					Name:     "current",
-					Provider: "provider[\"registry.terraform.io/hashicorp/aws\"]",
+					Provider: `provider["registry.terraform.io/hashicorp/aws"]`,
 					Instances: []state.TerraformResourceValue{
 						{
 							SchemaVersion: 0,
-							Attributes: map[string]interface{}{
-								"account_id": "123456789",
-								"arn":        "arn:aws:sts::123456789:assumed-role/test/instance",
-								"id":         "123456789",
-								"user_id":    "ABC:instance",
-							},
-							SensitiveAttributes: []interface{}{},
 						},
 					},
 				},
@@ -215,24 +236,12 @@ func TestTerraformState_ListResources(t *testing.T) {
 					Mode:     "managed",
 					Type:     "null_resource",
 					Name:     "dummy_trigger",
-					Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+					Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 					Instances: []state.TerraformResourceValue{
 						{
 							SchemaVersion: 0,
-							Attributes: map[string]interface{}{
-								"id": "123",
-							},
-							SensitiveAttributes: []interface{}{},
 						},
 					},
-				},
-			},
-			Outputs: map[string]state.TerraformOutputValue{
-				"datadog_synthetics_test_count": {
-					Value:       387,
-					Type:        "number",
-					Description: "",
-					Sensitive:   false,
 				},
 			},
 		}
@@ -241,7 +250,7 @@ func TestTerraformState_ListResources(t *testing.T) {
 			Module:   "module.test",
 			Mode:     "managed",
 			Name:     "dummy_trigger",
-			Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+			Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 		}
 
 		expected := []state.TerraformResource{
@@ -250,19 +259,64 @@ func TestTerraformState_ListResources(t *testing.T) {
 				Mode:     "managed",
 				Type:     "null_resource",
 				Name:     "dummy_trigger",
-				Provider: "provider[\"registry.terraform.io/hashicorp/null\"]",
+				Provider: `provider["registry.terraform.io/hashicorp/null"]`,
 				Instances: []state.TerraformResourceValue{
 					{
 						SchemaVersion: 0,
-						Attributes: map[string]interface{}{
-							"id": "123",
-						},
-						SensitiveAttributes: []interface{}{},
 					},
 				},
 			},
 		}
 
 		assert.Equal(t, expected, input.ListResources(filter))
+	})
+}
+
+func TestFromReaderIndexKeys(t *testing.T) {
+	got, err := state.FromReader(strings.NewReader(`{"version": 4, "resources": [{"mode": "managed", "type": "t", "name": "n", "instances": [{}, {"index_key": 0}, {"index_key": 12345678901}, {"index_key": "0"}, {"index_key": "a\\\"b"}]}]}`))
+	require.NoError(t, err)
+	require.Len(t, got.Resources, 1)
+	assert.Equal(t, []string{"t.n", "t.n[0]", "t.n[12345678901]", `t.n["0"]`, `t.n["a\\\"b"]`}, got.Resources[0].InstanceAddresses())
+}
+
+func TestFromReaderErrors(t *testing.T) {
+	resource := func(module, typ, name string) string {
+		return `{"version": 4, "resources": [{"mode": "managed", "module": "` + module + `", "type": "` + typ + `", "name": "` + name + `"}]}`
+	}
+	tests := map[string]string{
+		"empty file":                   "",
+		"not JSON":                     "nope",
+		"truncated":                    `{"version": 4, "resources": [`,
+		"two documents":                `{"version": 4} {"version": 4}`,
+		"trailing garbage":             `{"version": 4} }`,
+		"no version":                   `{}`,
+		"unsupported version":          `{"version": 3}`,
+		"control character in version": `{"version": 4, "terraform_version": "1\u001b[2J"}`,
+		"HCL in module":                resource(`module.a\n}\nlocals {`, "t", "n"),
+		"HCL in type":                  resource("", `t {`, "n"),
+		"HCL in name":                  resource("", "t", `n\n}`),
+		"index in name":                resource("", "t", `n[0]`),
+	}
+	tests["object as index key"] = `{"version": 4, "resources": [{"mode": "managed", "type": "t", "name": "n", "instances": [{"index_key": {}}]}]}`
+	for name, input := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := state.FromReader(strings.NewReader(input))
+			require.Error(t, err)
+		})
+	}
+}
+
+func FuzzFromReader(f *testing.F) {
+	f.Add([]byte(`{"version": 4, "resources": [{"mode": "managed", "type": "t", "name": "n", "instances": [{"index_key": "k"}]}]}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		got, err := state.FromReader(bytes.NewReader(data))
+		if err != nil {
+			return
+		}
+		for _, resource := range got.Resources {
+			for _, address := range resource.InstanceAddresses() {
+				assert.False(t, strings.ContainsFunc(address, unicode.IsControl), "control character in %q", address)
+			}
+		}
 	})
 }

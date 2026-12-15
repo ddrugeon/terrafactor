@@ -25,6 +25,11 @@ SOFTWARE.
 package resources
 
 import (
+	"fmt"
+	"os"
+
+	"github.com/ddrugeon/terrafactor/cmd/options"
+	"github.com/ddrugeon/terrafactor/internal/state"
 	"github.com/spf13/cobra"
 )
 
@@ -33,15 +38,36 @@ func NewResourceCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "resources",
 		Short: "Command related to terraform resources.",
-		Run: func(cmd *cobra.Command, args []string) {
-			err := cmd.Help()
-			if err != nil {
-				return
-			}
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
 		},
 	}
 
 	command.AddCommand(NewListCommand())
 	command.AddCommand(NewRefactorCommand())
 	return command
+}
+
+// addStateFlag adds the required flag giving the path of the state file
+func addStateFlag(command *cobra.Command, path *string) {
+	arg := options.Args[options.ArgTFStateFile]
+	command.Flags().StringVarP(path, options.ArgTFStateFile, arg.Short, arg.DefaultValue, arg.Description)
+	if err := command.MarkFlagRequired(options.ArgTFStateFile); err != nil {
+		panic(err) // only possible if the flag above is not defined
+	}
+}
+
+func readState(path string) (state.TerraformState, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return state.TerraformState{}, fmt.Errorf("cannot open terraform state file: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+
+	terraformState, err := state.FromReader(file)
+	if err != nil {
+		return state.TerraformState{}, fmt.Errorf("cannot read %s: %w", path, err)
+	}
+
+	return terraformState, nil
 }

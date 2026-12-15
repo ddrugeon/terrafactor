@@ -1,9 +1,10 @@
+version: 2
 project_name: terrafactor
 before:
   hooks:
     - go mod tidy
 snapshot:
-  name_template: '{{ incpatch .Version }}-next'
+  version_template: '{{ incpatch .Version }}-next'
 builds:
 - env:
     - CGO_ENABLED=0
@@ -28,19 +29,19 @@ builds:
       goarch: 386
     - goos: windows
       goarch: 386
+    - goos: windows
+      goarch: arm
 checksum:
   name_template: 'checksums.txt'
 archives:
-  - name_template: '{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}'
-    replacements:
-      darwin: Darwin
-      linux: Linux
-      windows: Windows
-      386: i386
-      amd64: x86_64
+  - name_template: >-
+      {{ .ProjectName }}_{{ title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else if eq .Arch "386" }}i386
+      {{- else }}{{ .Arch }}{{ end }}
     format_overrides:
     - goos: windows
-      format: zip
+      formats: [zip]
     files:
       - README.md
       - LICENSE

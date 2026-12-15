@@ -53,14 +53,8 @@ var Args = map[string]arguments{
 		DefaultValue: "",
 	},
 	ArgResourceFilter: {
-		Description:  "(optional) Filter string to apply - Example: resource.datadog_synthetics_private_location.main",
+		Description:  "(optional) Filter string to apply - Example: datadog_synthetics_private_location.main",
 		Short:        "f",
 		DefaultValue: "",
 	},
 }
-
-// TerraformStateFilePath is the path where terraform state file can be found
-var TerraformStateFilePath string
-
-// ResourceFilterString is a string representation for a filter
-var ResourceFilterString string

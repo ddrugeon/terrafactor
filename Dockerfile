@@ -3,7 +3,7 @@
 ##
 ## STEP 1 - BUILD
 ##
-FROM golang:1.19-alpine AS builder
+FROM golang:1.26-alpine AS builder
 
 LABEL maintainer="David Drugeon-Hamon <zebeurton@gmail.com>"
 
@@ -17,7 +17,8 @@ COPY . .
 
 # Set necessary environment variables needed for our image and build the Create Go App CLI
 ENV CGO_ENABLED=0 GOOS=linux GOARCH=amd64
-RUN go build -ldflags="-s -w" -o terrafactor main.go
+ARG VERSION=dev
+RUN go build -ldflags="-s -w -X github.com/ddrugeon/terrafactor/version.Version=${VERSION}" -o terrafactor main.go
 
 ##
 ## STEP 2 - DEPLOY

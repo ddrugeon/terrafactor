@@ -25,9 +25,7 @@ SOFTWARE.
 package resources
 
 import (
-	"errors"
 	"fmt"
-	"os"
 
 	"github.com/ddrugeon/terrafactor/cmd/options"
 	"github.com/ddrugeon/terrafactor/internal/state"
@@ -38,71 +36,54 @@ import (
 
 // NewListCommand creates a new `resources list` command
 func NewListCommand() *cobra.Command {
+	var statePath, filter string
+
 	command := &cobra.Command{
 		Use:   "list",
 		Short: "List resources found in given tfstate",
-		Run:   listResources,
 		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = true
+			return listResources(cmd, statePath, filter)
+		},
 	}
-
-	command.PersistentFlags().StringVarP(&options.TerraformStateFilePath, options.ArgTFStateFile, options.Args[options.ArgTFStateFile].Short, options.Args[options.ArgTFStateFile].DefaultValue, options.Args[options.ArgTFStateFile].Description)
-	err := command.MarkPersistentFlagRequired(options.ArgTFStateFile)
-	if err != nil {
-		return nil
-	}
-	command.PersistentFlags().StringVarP(&options.ResourceFilterString, options.ArgResourceFilter, options.Args[options.ArgResourceFilter].Short, options.Args[options.ArgResourceFilter].DefaultValue, options.Args[options.ArgResourceFilter].Description)
+	addStateFlag(command, &statePath)
+	arg := options.Args[options.ArgResourceFilter]
+	command.Flags().StringVarP(&filter, options.ArgResourceFilter, arg.Short, arg.DefaultValue, arg.Description)
 
 	return command
 }
 
-func listResources(cmd *cobra.Command, args []string) {
-	filter, err := state.CreateResourceFilterFromString(options.ResourceFilterString)
+func listResources(cmd *cobra.Command, statePath, filterString string) error {
+	filter, err := state.CreateResourceFilterFromString(filterString)
 	if err != nil {
-		pterm.Error.Println(err)
-		os.Exit(1)
+		return fmt.Errorf("invalid filter: %w", err)
 	}
+	filter.Mode = state.ManagedMode
 
-	if _, err := os.Stat(options.TerraformStateFilePath); errors.Is(err, os.ErrNotExist) {
-		pterm.Error.Printf("%s not found\n", options.TerraformStateFilePath)
-		os.Exit(1)
-	}
-
-	file, err := os.Open(options.TerraformStateFilePath)
+	terraformState, err := readState(statePath)
 	if err != nil {
-		pterm.Error.Printf("Error opening terraform state file %s - %s\n", options.TerraformStateFilePath, err)
-		os.Exit(1)
+		return err
 	}
-	defer file.Close()
 
-	terraformState := state.FromReader(file)
-	terraformResources := terraformState.ListResources(*filter)
-
-	panels := pterm.Panels{
-		{{Data: pterm.Yellow("\nTerraform Version:\nProcessed State file:")}, {Data: fmt.Sprintf("\n%s\n%s", terraformState.TerraformVersion, options.TerraformStateFilePath)}},
+	header, err := pterm.DefaultPanel.WithPanels(pterm.Panels{
+		{{Data: pterm.Yellow("\nTerraform Version:\nProcessed State file:")}, {Data: fmt.Sprintf("\n%s\n%s", terraformState.TerraformVersion, statePath)}},
+	}).WithPadding(5).Srender()
+	if err != nil {
+		return err
 	}
-	_ = pterm.DefaultPanel.WithPanels(panels).WithPadding(5).Render()
 
-	resourcesList := pterm.LeveledList{pterm.LeveledListItem{Level: 0, Text: pterm.Yellow("Resources")}}
-	for _, resource := range terraformResources {
-		if resource.Mode == "managed" {
-			resourceType := resource.Type
-			resourceName := resource.Name
-			for _, instance := range resource.Instances {
-				indexKey := instance.IndexKey
-				resourceLocation := fmt.Sprintf("%s.%s", resourceType, resourceName)
-				if len(resource.Module) > 0 {
-					resourceLocation = fmt.Sprintf("%s.%s", resource.Module, resourceLocation)
-				}
-				if len(indexKey) > 0 {
-					resourceLocation = fmt.Sprintf("%s[\"%s\"]", resourceLocation, indexKey)
-				}
-
-				resourcesList = append(resourcesList, pterm.LeveledListItem{Level: 1, Text: resourceLocation})
-
-			}
+	items := pterm.LeveledList{{Level: 0, Text: pterm.Yellow("Resources")}}
+	for _, resource := range terraformState.ListResources(*filter) {
+		for _, address := range resource.InstanceAddresses() {
+			items = append(items, pterm.LeveledListItem{Level: 1, Text: address})
 		}
 	}
+	tree, err := pterm.DefaultTree.WithRoot(putils.TreeFromLeveledList(items)).Srender()
+	if err != nil {
+		return err
+	}
 
-	root := putils.TreeFromLeveledList(resourcesList)
-	_ = pterm.DefaultTree.WithRoot(root).Render()
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s\n%s\n", header, tree)
+	return err
 }
