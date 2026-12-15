@@ -8,7 +8,7 @@ You can contribute in many ways:
 
 ### Report Bugs
 
-Report bugs at https://github.com/ddrugeon/terrafactor/-/issues.
+Report bugs at https://github.com/ddrugeon/terrafactor/issues.
 
 If you are reporting a bug, please include:
 
@@ -50,7 +50,7 @@ Ready to contribute? Here's how to set up `terrafactor` for local development.
 1. Fork the `terrafactor` repo on GitHub.
 2. Clone your fork locally::
 ```bash
-    $ git clone git@gitlab.com:david.drugeon-hamon/terrafactor.git
+    $ git clone git@github.com:ddrugeon/terrafactor.git
 ```
 3. Create a branch for local development::
 ```bash

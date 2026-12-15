@@ -10,13 +10,7 @@ A simple cli to generate move instruction for terraform when refactoring files.
 
 ## Installation
 
-### go get
-
-```console
-$ go get github.com/ddrugeon/terrafactor
-```
-
-### go install (requires Go 1.16+)
+### go install (requires Go 1.26+)
 
 ```console
 $ go install github.com/ddrugeon/terrafactor@latest
@@ -45,13 +39,32 @@ $ terrafactor resources SUBCOMMAND [FLAGS]
 | list     | list resources found in given tfstate |
 | refactor | generate terraform moved directives   |
 
+### Generate a `moved` block
+
+```console
+$ terraform state pull > state.json
+$ terrafactor resources refactor -t state.json null_resource.old module.app.null_resource.new
+moved {
+  from = null_resource.old
+  to   = module.app.null_resource.new
+}
+```
+
+- Addresses have the form `type.name` or `module.name.type.name`. Nested modules and module keys, such as `module.a["key"].module.b.type.name`, are supported.
+- `old_location` must match a managed resource exactly: `type.name` only designates the root module.
+- One block moves every instance of a `count` or `for_each` resource, and each instance keeps its key.
+- `new_location` can have an index, such as `type.name["key"]`, only when the resource has a single instance without index.
+- Errors are printed on stderr with exit code 1, so the output can be redirected to a `.tf` file.
+
+Only state files in format version 4 (Terraform 0.12 and later) are supported.
+
 
 ### Available Options
 
 | Option                  | Description                                                                                    |
 |-------------------------|------------------------------------------------------------------------------------------------|
 | `-h`, `--help`          | Show help                                                                                      |
-| `-f`, `--filter` string | (optional) Filter string to apply - Example: resource.datadog_synthetics_private_location.main |
+| `-f`, `--filter` string | (optional) Filter string to apply - Example: datadog_synthetics_private_location.main          |
 | `-t`, `--tfstate` path  | (required) Path of the terraform state in json                                                 |
 
 
