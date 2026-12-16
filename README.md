@@ -16,6 +16,14 @@ A simple cli to generate move instruction for terraform when refactoring files.
 $ go install github.com/ddrugeon/terrafactor@latest
 ```
 
+### Verify a downloaded release
+
+Archives published after v0.1.0 have a provenance attestation, which proves that they were built by this repository:
+
+```console
+$ gh attestation verify terrafactor_Linux_x86_64.tar.gz --repo ddrugeon/terrafactor
+```
+
 ## Usage
 
 ```console
