@@ -50,8 +50,7 @@ func NewResourceCommand() *cobra.Command {
 
 // addStateFlag adds the required flag giving the path of the state file
 func addStateFlag(command *cobra.Command, path *string) {
-	arg := options.Args[options.ArgTFStateFile]
-	command.Flags().StringVarP(path, options.ArgTFStateFile, arg.Short, arg.DefaultValue, arg.Description)
+	command.Flags().StringVarP(path, options.ArgTFStateFile, options.ArgTFStateFileShort, "", options.ArgTFStateFileDescription)
 	if err := command.MarkFlagRequired(options.ArgTFStateFile); err != nil {
 		panic(err) // only possible if the flag above is not defined
 	}

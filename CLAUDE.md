@@ -24,7 +24,7 @@ Both subcommands open the state file with `readState` (`cmd/resources/resources.
 
 - `internal/state` holds all the logic and prints nothing. `cmd/resources` handles flags, file access and rendering.
 - Commands use `RunE` and return errors; only `cmd.Execute` calls `os.Exit`. Cobra prints the error on stderr. Write output to `cmd.OutOrStdout()`, as users redirect it to `.tf` files.
-- Flag names, shorthands and help text live in the `options.Args` map (`cmd/options/args.go`). Flag values are local to each command constructor.
+- Flag names, shorthands and help text are constants in `cmd/options/args.go`. Flag values are local to each command constructor.
 - The state file is untrusted input. `FromReader` rejects anything that isn't format version 4 or has a malformed address, so addresses can be printed without escaping. Index keys are not validated: print them with `%q`, as `InstanceAddresses` does.
 - Attributes and outputs are deliberately not decoded: they aren't needed and may hold secrets.
 

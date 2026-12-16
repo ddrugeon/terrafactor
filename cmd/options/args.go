@@ -24,12 +24,6 @@ SOFTWARE.
 */
 package options
 
-type arguments struct {
-	Description  string
-	Short        string
-	DefaultValue string
-}
-
 const (
 	// ApplicationName is the name of this CLI
 	ApplicationName = "terrafactor"
@@ -40,21 +34,15 @@ const (
 
 	// ArgTFStateFile represents the name of option to specify terraform state file
 	ArgTFStateFile = "tfstate"
+	// ArgTFStateFileShort is the shorthand of ArgTFStateFile
+	ArgTFStateFileShort = "t"
+	// ArgTFStateFileDescription is the help text of ArgTFStateFile
+	ArgTFStateFileDescription = "(required) Path of the terraform state in json"
 
 	// ArgResourceFilter is the name of flag to specify a resource string
 	ArgResourceFilter = "filter"
+	// ArgResourceFilterShort is the shorthand of ArgResourceFilter
+	ArgResourceFilterShort = "f"
+	// ArgResourceFilterDescription is the help text of ArgResourceFilter
+	ArgResourceFilterDescription = "(optional) Filter string to apply - Example: datadog_synthetics_private_location.main"
 )
-
-// Args represents lists different options for one argument (Description, Short, DefaultValue)
-var Args = map[string]arguments{
-	ArgTFStateFile: {
-		Description:  "(required) Path of the terraform state in json",
-		Short:        "t",
-		DefaultValue: "",
-	},
-	ArgResourceFilter: {
-		Description:  "(optional) Filter string to apply - Example: datadog_synthetics_private_location.main",
-		Short:        "f",
-		DefaultValue: "",
-	},
-}
