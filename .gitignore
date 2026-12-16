@@ -123,3 +123,6 @@ bin/
 *.tfstate
 *.tfstate.*
 /dist
+
+# Personal mise settings
+mise.local.toml

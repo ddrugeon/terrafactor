@@ -7,8 +7,9 @@ terrafactor is a Go CLI that reads a Terraform state file (JSON, format version 
 ## Commands
 
 ```bash
-make go-build                  # build to bin/terrafactor
-make test                      # go test ./...
+mise install                   # install the Go, golangci-lint and GoReleaser versions of mise.toml
+mise run build                 # build to bin/terrafactor
+mise run test                  # go test ./...
 go test ./internal/state -run TestCreateResourceFilterFromString   # single test
 go test ./internal/state -run 'TestFromReader/Empty_state_file'    # single subtest
 
@@ -16,7 +17,7 @@ go run . resources list -t path/to/state.json [-f type.name]
 go run . resources refactor -t path/to/state.json old_location new_location
 ```
 
-`golangci-lint run` (v2) checks lint and formatting; `golangci-lint fmt` applies gofumpt. CI runs both, plus a GoReleaser snapshot.
+`mise run lint` checks lint and formatting with golangci-lint v2; `mise run fmt` applies gofumpt. `mise tasks` lists every task. CI runs the lint, the unit tests, and a GoReleaser snapshot.
 
 ## Architecture
 

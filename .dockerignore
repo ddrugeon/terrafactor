@@ -5,7 +5,7 @@
 .gitattributes
 .gitignore
 Dockerfile
-Makefile
+mise.toml
 LICENSE
 **/*_test.go
 *.md
