@@ -126,3 +126,4 @@ bin/
 
 # Personal mise settings
 mise.local.toml
+.mise.local.toml
