@@ -37,10 +37,10 @@ To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 ### go install (requires Go 1.26+)
 
 ```console
-$ go install github.com/ddrugeon/terrafactor@main
+$ go install github.com/ddrugeon/terrafactor@latest
 ```
 
-This documentation describes the `main` branch. The latest release, v0.1.0, dates from 2022 and lacks many fixes: for example, it fails to read `count` indexes and exits with code 0 when the resource is not found.
+Use v0.2.0 or later: v0.1.0 fails to read `count` indexes and exits with code 0 when the resource is not found.
 
 ### Verify a downloaded release
 
