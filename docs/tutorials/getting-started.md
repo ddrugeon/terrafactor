@@ -12,7 +12,7 @@ You need:
 ## Install terrafactor
 
 ```console
-$ go install github.com/ddrugeon/terrafactor@main
+$ go install github.com/ddrugeon/terrafactor@latest
 ```
 
 Check that your shell finds it:
