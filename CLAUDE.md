@@ -10,6 +10,7 @@ terrafactor is a Go CLI that reads a Terraform state file (JSON, format version 
 mise install                   # install the Go, golangci-lint and GoReleaser versions of mise.toml
 mise run build                 # build to bin/terrafactor
 mise run test                  # go test ./...
+mise run test-integration      # real Terraform and OpenTofu in containers, needs Docker
 go test ./internal/state -run TestCreateResourceFilterFromString   # single test
 go test ./internal/state -run 'TestFromReader/Empty_state_file'    # single subtest
 
@@ -17,7 +18,7 @@ go run . resources list -t path/to/state.json [-f type.name]
 go run . resources refactor -t path/to/state.json old_location new_location
 ```
 
-`mise run lint` checks lint and formatting with golangci-lint v2; `mise run fmt` applies gofumpt. `mise tasks` lists every task. CI runs the lint, the unit tests, and a GoReleaser snapshot.
+`mise run lint` checks lint and formatting with golangci-lint v2; `mise run fmt` applies gofumpt. `mise tasks` lists every task. CI runs the lint, the unit and integration tests, and a GoReleaser snapshot.
 
 ## Architecture
 
@@ -41,6 +42,7 @@ Both subcommands open the state file with `readState` (`cmd/resources/resources.
 ## Conventions
 
 - Non-test Go files start with the MIT license header; copy it from an existing file.
+- `integration/` is a separate Go module, so that testcontainers stays out of the CLI dependencies. `go test ./...` and `golangci-lint run` from the root skip it. It builds the CLI and checks that `plan` only reports moves. The tested versions are the image constants in `integration_test.go`: when they change, update the Compatibility section of `README.md`.
 - Tests live in external packages (`state_test`) and use testify `assert` with `t.Run` subtests.
 - Commit prefixes drive the GoReleaser changelog: `feat:` and `fix:` get their own sections; `ci:`, `docs:`, `test:` and `chore` are left out.
 - Pushing a `v*.*.*` tag triggers the GitHub release workflow.

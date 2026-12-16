@@ -68,6 +68,10 @@ Ready to contribute? Here's how to set up `terrafactor` for local development.
     $ mise run test
     $ mise run lint
 ```
+   If Docker is running, also run the integration tests. They check the generated blocks with real Terraform and OpenTofu versions::
+```bash
+    $ mise run test-integration
+```
 6. Commit your changes and push your branch to GitHub::
 ```bash
     $ git add .

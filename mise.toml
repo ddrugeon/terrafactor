@@ -13,13 +13,19 @@ run = "go build -o bin/terrafactor ."
 description = "Run the unit tests"
 run = "go test ./..."
 
+[tasks.test-integration]
+description = "Test with real Terraform and OpenTofu versions in containers (needs Docker)"
+dir = "{{config_root}}/integration"
+# No cache: from this module, go does not see the changes of the CLI
+run = "go test -count=1 ./..."
+
 [tasks.lint]
-description = "Check lint and formatting"
-run = "golangci-lint run"
+description = "Check lint and formatting in both Go modules"
+run = ["golangci-lint run", "cd integration && golangci-lint run"]
 
 [tasks.fmt]
-description = "Format the code"
-run = "golangci-lint fmt"
+description = "Format the code of both Go modules"
+run = ["golangci-lint fmt", "cd integration && golangci-lint fmt"]
 
 [tasks.snapshot]
 description = "Build the release archives to dist/, without publishing"
