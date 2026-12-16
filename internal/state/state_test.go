@@ -306,6 +306,61 @@ func TestFromReaderErrors(t *testing.T) {
 	}
 }
 
+func TestDeposedObjects(t *testing.T) {
+	// An interrupted create_before_destroy leaves deposed objects next to the current one, with the same index key
+	read := func(t *testing.T, instances string) state.TerraformResource {
+		t.Helper()
+		got, err := state.FromReader(strings.NewReader(`{"version": 4, "resources": [{"mode": "managed", "type": "t", "name": "n", "instances": ` + instances + `}]}`))
+		require.NoError(t, err)
+		require.Len(t, got.Resources, 1)
+		return got.Resources[0]
+	}
+
+	t.Run("instances are listed once", func(t *testing.T) {
+		resource := read(t, `[{"index_key": "a"}, {"index_key": "a", "deposed": "abcd1234"}, {"index_key": "b"}]`)
+		assert.Equal(t, []string{`t.n["a"]`, `t.n["b"]`}, resource.InstanceAddresses())
+	})
+
+	t.Run("an instance with only a deposed object is listed", func(t *testing.T) {
+		resource := read(t, `[{"deposed": "abcd1234"}]`)
+		assert.Equal(t, []string{"t.n"}, resource.InstanceAddresses())
+	})
+
+	t.Run("a single instance can move to an indexed target", func(t *testing.T) {
+		resource := read(t, `[{}, {"deposed": "abcd1234"}]`)
+		got, err := state.GenerateMovedStatement(resource, `t.new["k"]`)
+		require.NoError(t, err)
+		assert.Equal(t, "moved {\n  from = t.n\n  to   = t.new[\"k\"]\n}\n", got)
+	})
+
+	t.Run("a keyed instance cannot move to an indexed target", func(t *testing.T) {
+		resource := read(t, `[{"index_key": "a"}, {"index_key": "a", "deposed": "abcd1234"}]`)
+		_, err := state.GenerateMovedStatement(resource, `t.new["k"]`)
+		require.Error(t, err)
+	})
+}
+
+func TestInstanceAddressesEscapeTemplates(t *testing.T) {
+	tests := map[string]string{
+		"${x}":  `t.n["$${x}"]`,
+		"%{x}":  `t.n["%%{x}"]`,
+		"$${x}": `t.n["$$${x}"]`,
+		"$x %":  `t.n["$x %"]`,
+	}
+	for key, want := range tests {
+		t.Run(key, func(t *testing.T) {
+			resource := state.TerraformResource{Type: "t", Name: "n", Instances: []state.TerraformResourceValue{{IndexKey: key}}}
+			assert.Equal(t, []string{want}, resource.InstanceAddresses())
+		})
+	}
+}
+
+func TestFromReaderEncryptedState(t *testing.T) {
+	_, err := state.FromReader(strings.NewReader(`{"serial": 1, "lineage": "16", "meta": {"key_provider.pbkdf2.k": "e30="}, "encrypted_data": "AAAA", "encryption_version": "v0"}`))
+	require.ErrorIs(t, err, state.ErrEncryptedState)
+	assert.ErrorContains(t, err, "tofu state pull")
+}
+
 func FuzzFromReader(f *testing.F) {
 	f.Add([]byte(`{"version": 4, "resources": [{"mode": "managed", "type": "t", "name": "n", "instances": [{"index_key": "k"}]}]}`))
 	f.Fuzz(func(t *testing.T, data []byte) {

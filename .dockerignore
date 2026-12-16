@@ -5,7 +5,7 @@
 .gitattributes
 .gitignore
 Dockerfile
-Makefile
+mise.toml
 LICENSE
 **/*_test.go
 *.md
@@ -15,6 +15,7 @@ LICENSE
 tfstate.json
 
 # Folders
+integration/
 .git/
 .github/
 .vscode/

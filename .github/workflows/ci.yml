@@ -36,13 +36,25 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+    - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       with:
-        go-version: stable
-        check-latest: true
-    - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        version: 2026.12.9
+        install_args: go golangci-lint
+    - name: Lint
+      run: mise run lint
+  integration:
+    runs-on: ubuntu-latest
+    name: Integration tests
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        version: v2.16.0
+        persist-credentials: false
+    - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      with:
+        version: 2026.12.9
+        install_args: go
+    - name: Test with Terraform and OpenTofu
+      run: mise run test-integration
   snapshot:
     runs-on: ubuntu-latest
     name: Release snapshot

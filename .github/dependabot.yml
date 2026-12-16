@@ -6,6 +6,12 @@ updates:
       interval: monthly
     commit-message:
       prefix: feat(deps)
+  - package-ecosystem: gomod
+    directory: /integration
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: test
   - package-ecosystem: github-actions
     directory: /
     schedule:

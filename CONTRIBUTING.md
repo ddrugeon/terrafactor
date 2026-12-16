@@ -52,15 +52,25 @@ Ready to contribute? Here's how to set up `terrafactor` for local development.
 ```bash
     $ git clone git@github.com:ddrugeon/terrafactor.git
 ```
-3. Create a branch for local development::
+3. Install [mise](https://mise.jdx.dev/getting-started.html), then the tools of the project::
+```bash
+    $ mise trust
+    $ mise install
+```
+4. Create a branch for local development::
 ```bash
     $ git switch -c name-of-your-bugfix-or-feature
 ```
    Now you can make your changes locally.
 
-4. When you're done making changes, check that your changes pass the tests::
+5. When you're done making changes, check that your changes pass the tests and the linter::
 ```bash
-    $ make test
+    $ mise run test
+    $ mise run lint
+```
+   If Docker is running, also run the integration tests. They check the generated blocks with real Terraform and OpenTofu versions::
+```bash
+    $ mise run test-integration
 ```
 6. Commit your changes and push your branch to GitHub::
 ```bash
