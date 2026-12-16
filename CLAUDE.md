@@ -46,4 +46,5 @@ Both subcommands open the state file with `readState` (`cmd/resources/resources.
 - Tests live in external packages (`state_test`) and use testify `assert` with `t.Run` subtests.
 - Commit prefixes drive the GoReleaser changelog: `feat:` and `fix:` get their own sections; `ci:`, `docs:`, `test:` and `chore` are left out.
 - Pushing a `v*.*.*` tag triggers the GitHub release workflow.
-- New functionality needs tests and an update to the command and option tables in `README.md`.
+- New functionality needs tests and an update to the command and option tables in `README.md` and to `docs/reference/cli.md`.
+- User documentation in `docs/` follows [Diátaxis](https://diataxis.fr): keep tutorials, how-to guides, reference and explanation in separate pages.
