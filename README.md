@@ -6,7 +6,7 @@
 
 # terrafactor
 
-A simple cli to generate move instruction for terraform when refactoring files.
+A simple cli to generate move instruction for terraform and OpenTofu when refactoring files.
 
 ## Installation
 
@@ -64,7 +64,19 @@ moved {
 - `new_location` can have an index, such as `type.name["key"]`, only when the resource has a single instance without index.
 - Errors are printed on stderr with exit code 1, so the output can be redirected to a `.tf` file.
 
-Only state files in format version 4 (Terraform 0.12 and later) are supported.
+### Compatibility
+
+Only state files in format version 4 are supported. Terraform 0.12 and later and every OpenTofu version use this format.
+
+The generated blocks were checked with Terraform 1.17.3 and OpenTofu 1.13.11. `moved` blocks need Terraform 1.1 or later, or any OpenTofu version.
+
+With OpenTofu, get the state file with `tofu state pull`:
+
+```console
+$ tofu state pull > state.json
+```
+
+This command also decrypts the state when [state encryption](https://opentofu.org/docs/language/state/encryption/) is enabled. terrafactor cannot read an encrypted state file directly. The pulled file is not encrypted: delete it after use.
 
 
 ### Available Options

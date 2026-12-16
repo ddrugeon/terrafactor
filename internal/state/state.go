@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -39,6 +40,12 @@ const (
 
 	supportedStateVersion = 4
 )
+
+// ErrEncryptedState is returned for a state file encrypted by OpenTofu
+var ErrEncryptedState = errors.New("the state is encrypted by OpenTofu, decrypt it first with: tofu state pull > state.json")
+
+// templateEscaper escapes the HCL template sequences, which %q leaves as is
+var templateEscaper = strings.NewReplacer("${", "$${", "%{", "%%{")
 
 // TerraformResourceValue represents one instance of a terraform resource. Attributes are
 // not decoded: they are not needed and may hold secrets.
@@ -77,7 +84,8 @@ func (resource TerraformResource) String() string {
 }
 
 // InstanceAddresses returns the address of each instance, with its index if it has one.
-// Keys are quoted for display, so control characters are escaped.
+// Keys are quoted for display, so control characters are escaped. An instance can have deposed
+// objects, stored next to its current object with the same index key: it is returned once.
 func (resource TerraformResource) InstanceAddresses() []string {
 	addresses := make([]string, 0, len(resource.Instances))
 	for _, instance := range resource.Instances {
@@ -86,31 +94,37 @@ func (resource TerraformResource) InstanceAddresses() []string {
 		case json.Number:
 			address += fmt.Sprintf("[%s]", key)
 		case string:
-			address += fmt.Sprintf("[%q]", key)
+			address += templateEscaper.Replace(fmt.Sprintf("[%q]", key))
 		}
 		addresses = append(addresses, address)
 	}
 
-	return addresses
+	return slices.Compact(addresses)
 }
 
 // FromReader reads a terraform state (format version 4) from a reader.
 func FromReader(reader io.Reader) (TerraformState, error) {
-	terraformState := TerraformState{}
+	document := struct {
+		TerraformState
+		EncryptedData json.RawMessage `json:"encrypted_data"`
+	}{}
 	decoder := json.NewDecoder(reader)
 	decoder.UseNumber()
 
-	if err := decoder.Decode(&terraformState); err != nil {
+	if err := decoder.Decode(&document); err != nil {
 		return TerraformState{}, fmt.Errorf("invalid terraform state: %w", err)
 	}
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		return TerraformState{}, errors.New("invalid terraform state: unexpected data after the JSON document")
 	}
-	if err := terraformState.validate(); err != nil {
+	if document.EncryptedData != nil {
+		return TerraformState{}, ErrEncryptedState
+	}
+	if err := document.validate(); err != nil {
 		return TerraformState{}, fmt.Errorf("invalid terraform state: %w", err)
 	}
 
-	return terraformState, nil
+	return document.TerraformState, nil
 }
 
 // validate makes sure that everything the commands print is well-formed, as a state
@@ -181,7 +195,7 @@ func GenerateMovedStatement(resource TerraformResource, newLocation string) (str
 	if err != nil {
 		return "", err
 	}
-	if address.Index != "" && (len(resource.Instances) != 1 || resource.Instances[0].IndexKey != nil) {
+	if address.Index != "" && !slices.Equal(resource.InstanceAddresses(), []string{resource.String()}) {
 		return "", fmt.Errorf("%s uses count or for_each, so it cannot be moved to the single instance %s", resource, newLocation)
 	}
 
