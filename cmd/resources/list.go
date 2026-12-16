@@ -48,8 +48,7 @@ func NewListCommand() *cobra.Command {
 		},
 	}
 	addStateFlag(command, &statePath)
-	arg := options.Args[options.ArgResourceFilter]
-	command.Flags().StringVarP(&filter, options.ArgResourceFilter, arg.Short, arg.DefaultValue, arg.Description)
+	command.Flags().StringVarP(&filter, options.ArgResourceFilter, options.ArgResourceFilterShort, "", options.ArgResourceFilterDescription)
 
 	return command
 }
