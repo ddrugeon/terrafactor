@@ -3,7 +3,7 @@
 ##
 ## STEP 1 - BUILD
 ##
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 LABEL maintainer="David Drugeon-Hamon <zebeurton@gmail.com>"
 
